@@ -3,6 +3,7 @@ from __future__ import annotations
 import tomllib
 from pathlib import Path
 
+from packaging.requirements import Requirement
 from packaging.version import Version
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -34,10 +35,23 @@ def test_pyproject_requires_torch_2_6_or_newer() -> None:
     pyproject = _load_toml(REPO_ROOT / "pyproject.toml")
     dependencies = pyproject["project"]["dependencies"]
 
-    torch_specs = [dependency for dependency in dependencies if dependency.startswith("torch>=")]
+    torch_requirements = [
+        requirement
+        for requirement in map(Requirement, dependencies)
+        if requirement.name == "torch"
+    ]
 
-    assert torch_specs
-    assert any(spec.startswith("torch>=2.6.0") for spec in torch_specs)
+    assert torch_requirements
+    for requirement in torch_requirements:
+        lower_bounds = [
+            Version(specifier.version)
+            for specifier in requirement.specifier
+            if specifier.operator in (">=", ">", "==", "~=")
+        ]
+        assert lower_bounds, f"torch requirement has no lower bound: {requirement}"
+        assert min(lower_bounds) >= Version("2.6.0"), (
+            f"torch lower bound {min(lower_bounds)} is below 2.6.0: {requirement}"
+        )
 
 
 def test_uv_lock_uses_torch_2_6_or_newer() -> None:
